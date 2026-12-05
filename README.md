@@ -246,9 +246,9 @@ ongoing.
 
 ## Data & security
 
-- **Site profiles** → `~/.transferjaguar-sites.json` (no secrets).
-- **Trusted host keys** → `~/.transferjaguar-known-hosts.json` (TOFU).
-- **App settings** → `~/.transferjaguar-settings.json`.
+- **Site profiles** → `~/.config/glowingcat/transferjaguar-sites.json` (no secrets).
+- **Trusted host keys** → `~/.config/glowingcat/transferjaguar-known-hosts.json` (TOFU).
+- **App settings** → `~/.config/glowingcat/transferjaguar-settings.json`.
 - **Secrets** (passwords, key passphrases — including a separate bastion
   credential) → the **OS keychain** via `@napi-rs/keyring` (Keychain / Windows
   Credential Manager / libsecret), referenced by site id — never written to the

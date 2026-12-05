@@ -1,14 +1,13 @@
-// Site profiles persisted as JSON (~/.transferjaguar-sites.json). Contains NO
+// Site profiles persisted as JSON (~/.config/glowingcat/transferjaguar-sites.json). Contains NO
 // secrets — passwords and key passphrases live in the OS keychain (secrets.ts),
 // referenced by the site id.
 
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { configPath, writeConfigFile } from "./configPaths.js";
 import type { Site, SiteInput } from "../src/shared/types.js";
 
-const SITES_PATH = join(homedir(), ".transferjaguar-sites.json");
+const SITES_PATH = configPath("transferjaguar-sites.json");
 
 function readAll(): Site[] {
   try {
@@ -20,7 +19,7 @@ function readAll(): Site[] {
 }
 
 function writeAll(sites: Site[]): void {
-  writeFileSync(SITES_PATH, JSON.stringify(sites, null, 2), "utf8");
+  writeConfigFile(SITES_PATH, JSON.stringify(sites, null, 2));
 }
 
 export function listSites(): Site[] {

@@ -1,13 +1,12 @@
-// App settings persisted as JSON in the user's home dir (~/.transferjaguar-settings.json).
+// App settings persisted as JSON in the user's home dir (~/.config/glowingcat/transferjaguar-settings.json).
 // Mirrors the BudgetLion settings pattern. Site profiles and known hosts live in
 // their own files (sites.ts / knownHosts.ts); secrets live in the OS keychain.
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { configPath, writeConfigFile } from "./configPaths.js";
 import type { AppSettings } from "../src/shared/ipc.js";
 
-const SETTINGS_PATH = join(homedir(), ".transferjaguar-settings.json");
+const SETTINGS_PATH = configPath("transferjaguar-settings.json");
 
 const DEFAULTS: AppSettings = {
   theme: "light",
@@ -24,7 +23,7 @@ export function loadSettings(): AppSettings {
 }
 
 export function saveSettings(settings: AppSettings): void {
-  writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2), "utf8");
+  writeConfigFile(SETTINGS_PATH, JSON.stringify(settings, null, 2));
 }
 
 export function settingsPath(): string {

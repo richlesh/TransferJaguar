@@ -13,7 +13,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { configPath, ensureConfigFile } from "../configPaths.js";
 import { join } from "node:path";
 import type { Site } from "../../src/shared/types.js";
 import type { TransferControl } from "../backend/types.js";
@@ -60,6 +60,11 @@ function expandHome(p: string): string {
   return home ? p.replace(/^~(?=$|[/\\])/, home) : p;
 }
 
+/** rsync splits the -e command on whitespace but honors double quotes. */
+function quoteForRsh(v: string): string {
+  return /[\s"'\\]/.test(v) ? `"${v.replace(/(["\\])/g, "\\$1")}"` : v;
+}
+
 /** Build the `ssh` transport command rsync should use via -e/--rsh. */
 function sshTransport(site: Site): string {
   const parts = ["ssh", "-p", String(site.port || 22)];
@@ -69,9 +74,10 @@ function sshTransport(site: Site): string {
   // and (b) we never collide with a changed/stale key in the user's global
   // known_hosts (which would trigger ssh's "@@@@ REMOTE HOST IDENTIFICATION HAS
   // CHANGED" refusal). Verification still happens against our own file.
-  const knownHosts = join(homedir(), ".transferjaguar-rsync-known-hosts");
+  const knownHosts = configPath("transferjaguar-rsync-known-hosts");
+  ensureConfigFile(knownHosts);
   parts.push("-o", "StrictHostKeyChecking=accept-new");
-  parts.push("-o", `UserKnownHostsFile=${knownHosts}`);
+  parts.push("-o", `UserKnownHostsFile=${quoteForRsh(knownHosts)}`);
   // Silence benign info/warning chatter (e.g. "Warning: Permanently added ...
   // to the list of known hosts") so it can't be mistaken for an error; genuine
   // errors are still printed at ERROR level.
@@ -128,7 +134,7 @@ function extractRsyncError(stderr: string, code: number | null): string {
   if (lines.some((l) => /HOST IDENTIFICATION HAS CHANGED|POSSIBLE DNS SPOOFING|HOST KEY VERIFICATION FAILED/i.test(l))) {
     return (
       "the server's SSH host key didn't match the one rsync had on record. " +
-      "Remove the stale entry from ~/.transferjaguar-rsync-known-hosts (or the host's " +
+      "Remove the stale entry from ~/.config/glowingcat/transferjaguar-rsync-known-hosts (or the host's " +
       "line in ~/.ssh/known_hosts) and try again."
     );
   }

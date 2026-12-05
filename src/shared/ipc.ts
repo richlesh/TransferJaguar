@@ -25,7 +25,7 @@ export type OAuthConnectResult =
   | { ok: true; account: string | null }
   | { ok: false; error: string };
 
-/** App-level settings persisted to ~/.transferjaguar-settings.json. */
+/** App-level settings persisted to ~/.config/glowingcat/transferjaguar-settings.json. */
 export interface AppSettings {
   theme: "light" | "dark";
   windowBounds?: { width: number; height: number; x?: number; y?: number };

@@ -1,13 +1,12 @@
-// Trusted host keys (TOFU) persisted as JSON (~/.transferjaguar-known-hosts.json).
+// Trusted host keys (TOFU) persisted as JSON (~/.config/glowingcat/transferjaguar-known-hosts.json).
 // Conceptually like OpenSSH's known_hosts: we remember the SHA-256 fingerprint
 // trusted for each host:port and refuse (prompt) when it changes.
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { configPath, writeConfigFile } from "./configPaths.js";
 import type { KnownHost } from "../src/shared/types.js";
 
-const KNOWN_HOSTS_PATH = join(homedir(), ".transferjaguar-known-hosts.json");
+const KNOWN_HOSTS_PATH = configPath("transferjaguar-known-hosts.json");
 
 function readAll(): KnownHost[] {
   try {
@@ -19,7 +18,7 @@ function readAll(): KnownHost[] {
 }
 
 function writeAll(hosts: KnownHost[]): void {
-  writeFileSync(KNOWN_HOSTS_PATH, JSON.stringify(hosts, null, 2), "utf8");
+  writeConfigFile(KNOWN_HOSTS_PATH, JSON.stringify(hosts, null, 2));
 }
 
 function keyMatch(h: KnownHost, host: string, port: number): boolean {
