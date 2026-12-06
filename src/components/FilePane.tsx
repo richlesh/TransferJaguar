@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import type { FsEntry, FsListing } from "../shared/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PromptDialog } from "./PromptDialog";
-import { UpArrowIcon, DoubleUpArrowIcon, ReloadIcon, NewFolderIcon, RenameIcon, TrashIcon, FolderEntryIcon, FileEntryIcon, SymlinkEntryIcon, TreeIcon } from "./Icons";
+import { UpArrowIcon, DoubleUpArrowIcon, ReloadIcon, NewFolderIcon, RenameIcon, TrashIcon, FolderEntryIcon, FileEntryIcon, SymlinkEntryIcon, TreeIcon, FilterIcon } from "./Icons";
 import { DirTree } from "./DirTree";
 
 /** Filesystem operations for one side (local or remote), injected by the app so
@@ -75,6 +75,16 @@ function EntryIcon({ kind }: { kind: FsEntry["kind"] }) {
   return <span className="entry-icon"><FileEntryIcon /></span>;
 }
 
+/** Compile a wildcard list like "*.txt, *.src" (separated by commas, semicolons
+ *  or whitespace) into a case-insensitive name matcher. `*` = any run, `?` = one char. */
+function compileFilter(pattern: string): (name: string) => boolean {
+  const regs = pattern
+    .split(/[,;\s]+/)
+    .filter(Boolean)
+    .map((g) => new RegExp("^" + g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i"));
+  return (name) => regs.length === 0 || regs.some((r) => r.test(name));
+}
+
 /** Join a path with a child segment using the pane's separator. */
 function joinPath(base: string, child: string, sep: string): string {
   if (child === "..") {
@@ -125,6 +135,13 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
   // Height (px) of the directory-tree panel (resizable via the divider below it).
   const [treeHeight, setTreeHeight] = useState(200);
   const paneRef = useRef<HTMLDivElement>(null);
+  // Editable path bar: click the path to type a new one; Enter navigates, Esc cancels.
+  // File-list filter (session only, never persisted). Applies to files, not the tree.
+  const [filterOn, setFilterOn] = useState(false);
+  const [filterPattern, setFilterPattern] = useState("");
+  const [filterDialog, setFilterDialog] = useState(false);
+  const [editingPath, setEditingPath] = useState(false);
+  const [pathDraft, setPathDraft] = useState("");
   const [sortKey, setSortKey] = useState<"name" | "size" | "modified">("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
@@ -145,7 +162,12 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
   };
 
   const sortedEntries = useMemo(() => {
-    const visible = showHidden ? entries : entries.filter((e) => !e.name.startsWith("."));
+    let visible = showHidden ? entries : entries.filter((e) => !e.name.startsWith("."));
+    // Filter every entry (files and folders) by name.
+    if (filterOn) {
+      const matches = compileFilter(filterPattern);
+      visible = visible.filter((e) => matches(e.name));
+    }
     // Directory grouping: top = dirs before files, bottom = dirs after files,
     // inline = no grouping (dirs sort with files by the active column).
     const dirRank = (e: FsEntry) => {
@@ -165,7 +187,7 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
       return sortDir === "asc" ? r : -r;
     };
     return [...visible].sort(cmp);
-  }, [entries, sortKey, sortDir, showHidden, directorySort]);
+  }, [entries, sortKey, sortDir, showHidden, directorySort, filterOn, filterPattern]);
 
   const sortMark = (key: "name" | "size" | "modified") =>
     key === sortKey ? (sortDir === "asc" ? " ▲" : " ▼") : "";
@@ -485,6 +507,15 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
         >
           <TreeIcon />
         </button>
+        <button
+          className={"icon-btn" + (filterOn ? " active" : "")}
+          title={filterOn ? `Filter on: ${filterPattern} (click to turn off)` : "Filter files"}
+          aria-label="Filter files"
+          aria-pressed={filterOn}
+          onClick={() => (filterOn ? setFilterOn(false) : setFilterDialog(true))}
+        >
+          <FilterIcon />
+        </button>
         <button className="icon-btn" title="Parent folder" aria-label="Parent folder" onClick={() => void load(joinPath(path, "..", ops.sep))}>
           <UpArrowIcon />
         </button>
@@ -520,7 +551,40 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
           </button>
         )}
       </div>
-      <div className="pane-path" title={path}>{path}{loading ? "  (loading…)" : ""}</div>
+      {editingPath ? (
+        <input
+          className="pane-path-input"
+          autoFocus
+          spellCheck={false}
+          value={pathDraft}
+          aria-label="Path"
+          onChange={(e) => setPathDraft(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => setEditingPath(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              const target = pathDraft.trim();
+              setEditingPath(false);
+              if (target && target !== path) void load(target);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              setEditingPath(false);
+            }
+          }}
+        />
+      ) : (
+        <div
+          className="pane-path editable"
+          title={`${path}\nClick to edit`}
+          onClick={() => {
+            setPathDraft(path);
+            setEditingPath(true);
+          }}
+        >
+          {path}{loading ? "  (loading…)" : ""}
+        </div>
+      )}
       {treeVisible && (
         <>
           <div className="tree-panel" style={{ height: treeHeight }}>
@@ -620,6 +684,20 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
         </table>
       </div>
 
+      {filterDialog && (
+        <PromptDialog
+          title="Filter files"
+          label="Wildcard patterns, e.g. *.txt, *.src"
+          initialValue={filterPattern}
+          confirmLabel="Save"
+          onConfirm={(v) => {
+            setFilterPattern(v);
+            setFilterOn(true);
+            setFilterDialog(false);
+          }}
+          onCancel={() => setFilterDialog(false)}
+        />
+      )}
       {renaming && (
         <PromptDialog
           title={`Rename “${renaming.name}”`}

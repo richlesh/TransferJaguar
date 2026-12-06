@@ -198,6 +198,21 @@ button.secondary.tiny { padding: 2px 8px; font-size: 12px; }
   border-bottom: 1px solid var(--border);
   background: var(--panel);
 }
+.pane-path.editable {
+  cursor: text;
+}
+.pane-path-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 4px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+  background: var(--panel);
+  color: inherit;
+}
 .pane-path {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
