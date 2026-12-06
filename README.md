@@ -52,11 +52,19 @@ optional compression, so moving files over a slow link stays responsive.
 - **Directory tree viewer** — a toggleable, collapsible directories-only tree
   above each file list (lazy-loaded, expand/collapse triangles); click a folder
   to make it the current directory. A draggable divider resizes tree vs. list
+- **Editable path bar** — click the path above a file list to type a new one;
+  Enter navigates there, Esc cancels
 - **Sortable columns** — click Name / Size / Modified to sort, click again to
   reverse, with a ▲/▼ indicator; **resizable Name column**
 - **Directory placement** — choose whether folders sort at the top, inline with
   files, or at the bottom (Settings)
 - **Show hidden files** — toggle dotfiles in both the list and the tree (Settings)
+- **File filter** — a funnel button in each pane's toolbar filters the list by
+  name using wildcards (`*` = any run of characters, `?` = one character).
+  Enter several patterns separated by commas, semicolons, or spaces
+  (e.g. `*.txt, *.src`). Matching is case-insensitive and applies to both files
+  and folders. Click the button again to turn the filter off. The filter is per
+  pane, lasts for the session only, and is never saved
 - **File operations on both sides** — rename, delete (recursive, with
   confirmation), and new folder
 - **Multi-select** — Cmd/Ctrl-click to toggle, Shift-click for a range; delete
