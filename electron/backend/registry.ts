@@ -121,6 +121,12 @@ export function uploadFile(
 ): TransferControl {
   return backendFor(sessionId).uploadFile(sessionId, localPath, remotePath, onBytes, startOffset);
 }
+/** Change POSIX permission bits (SFTP / FTP). */
+export function chmod(sessionId: string, path: string, mode: number): Promise<void> {
+  const backend = backendFor(sessionId);
+  if (!backend.chmod) return Promise.reject(new Error("This connection doesn't support changing permissions."));
+  return backend.chmod(sessionId, path, mode);
+}
 /** Best-effort remote SHA-256, or null when the backend can't compute one. */
 export function remoteSha256(sessionId: string, path: string): Promise<string | null> {
   const backend = backendFor(sessionId);

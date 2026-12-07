@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../../src/shared/ipc.js";
 import type { AppSettings, TransferJaguarApi } from "../../src/shared/ipc.js";
-import type { SiteInput, HostKeyPrompt, TransferRequest, TransferTask, ConnectionStateEvent } from "../../src/shared/types.js";
+import type { SiteInput, HostKeyPrompt, TransferRequest, TransferTask, ConnectionStateEvent, ChmodRequest, ChmodProgress } from "../../src/shared/types.js";
 
 const api: TransferJaguarApi = {
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
@@ -35,6 +35,14 @@ const api: TransferJaguarApi = {
   localRename: (fromPath: string, toName: string) => ipcRenderer.invoke(IPC.localRename, fromPath, toName),
   localMkdir: (parentPath: string, name: string) => ipcRenderer.invoke(IPC.localMkdir, parentPath, name),
   localDelete: (path: string) => ipcRenderer.invoke(IPC.localDelete, path),
+
+  chmod: (req: ChmodRequest) => ipcRenderer.invoke(IPC.chmod, req),
+  chmodCancel: (jobId: string) => ipcRenderer.invoke(IPC.chmodCancel, jobId),
+  onChmodProgress: (cb: (p: ChmodProgress) => void) => {
+    const listener = (_e: unknown, p: ChmodProgress) => cb(p);
+    ipcRenderer.on(IPC.chmodProgress, listener);
+    return () => ipcRenderer.removeListener(IPC.chmodProgress, listener);
+  },
 
   transferEnqueue: (req: TransferRequest) => ipcRenderer.invoke(IPC.transferEnqueue, req),
   transferCancel: (id: string) => ipcRenderer.invoke(IPC.transferCancel, id),

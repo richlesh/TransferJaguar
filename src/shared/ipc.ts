@@ -10,6 +10,9 @@ import type {
   TransferRequest,
   TransferTask,
   ConnectionStateEvent,
+  ChmodRequest,
+  ChmodResult,
+  ChmodProgress,
 } from "./types";
 
 /** Outcome of a "Test Connection" attempt with unsaved form values. */
@@ -98,6 +101,11 @@ export interface TransferJaguarApi {
   localMkdir(parentPath: string, name: string): Promise<void>;
   localDelete(path: string): Promise<void>;
 
+  // Permissions (chmod). Local (macOS/Linux) or remote (SFTP/FTP).
+  chmod(req: ChmodRequest): Promise<ChmodResult>;
+  chmodCancel(jobId: string): Promise<void>;
+  onChmodProgress(cb: (p: ChmodProgress) => void): () => void;
+
   // Transfers
   transferEnqueue(req: TransferRequest): Promise<string>;
   transferCancel(id: string): Promise<void>;
@@ -146,6 +154,10 @@ export const IPC = {
   localRename: "local:rename",
   localMkdir: "local:mkdir",
   localDelete: "local:delete",
+  chmod: "perm:chmod",
+  chmodCancel: "perm:cancel",
+  /** main → renderer push channel for chmod progress. */
+  chmodProgress: "perm:progress",
   transferEnqueue: "transfer:enqueue",
   transferCancel: "transfer:cancel",
   transferPause: "transfer:pause",

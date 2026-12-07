@@ -132,6 +132,13 @@ async function withClient<T>(sessionId: string, fn: (client: Client) => Promise<
   }
 }
 
+/** Unix mode bits from a listing's permissions (null when the server gave none). */
+function modeFromInfo(info: FileInfo): number | null {
+  const p = info.permissions;
+  if (!p) return null;
+  return ((p.user & 7) << 6) | ((p.group & 7) << 3) | (p.world & 7);
+}
+
 function toEntry(info: FileInfo): RemoteEntry {
   // basic-ftp FileInfo.type: 0=Unknown,1=File,2=Directory,3=SymbolicLink
   const kind: RemoteEntry["kind"] =
@@ -141,7 +148,7 @@ function toEntry(info: FileInfo): RemoteEntry {
     kind,
     sizeBytes: typeof info.size === "number" ? info.size : 0,
     modifiedMs: info.modifiedAt ? info.modifiedAt.getTime() : 0,
-    mode: null,
+    mode: modeFromInfo(info),
   };
 }
 
@@ -253,7 +260,18 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isDirectory: info.isDirectory,
     isSymlink: info.isSymbolicLink,
     sizeBytes: typeof info.size === "number" ? info.size : 0,
+    mode: modeFromInfo(info),
   }));
+}
+
+/** Set permissions via the (widely but not universally supported) SITE CHMOD.
+ *  FTP carries only the 9 rwx bits; special bits are ignored. */
+async function chmod(sessionId: string, path: string, mode: number): Promise<void> {
+  // The path is interpolated into a control-channel command: refuse anything
+  // that could terminate the command line and inject another.
+  if (/[\r\n\0]/.test(path)) throw new Error("Invalid path.");
+  const octal = (mode & 0o777).toString(8).padStart(3, "0");
+  await withClient(sessionId, (c) => c.send(`SITE CHMOD ${octal} ${path}`));
 }
 
 async function ensureRemoteDir(sessionId: string, dir: string): Promise<void> {
@@ -364,6 +382,7 @@ export const ftpBackend: RemoteBackend = {
     checksum: false, // no server-side hashing
     hostKeyTofu: false, // TLS/PKI (FTPS) or none (plain FTP)
     pausable: false, // basic-ftp has no mid-transfer pause
+    chmod: true, // SITE CHMOD (server-dependent; errors surface per item)
   },
   connect,
   disconnect,
@@ -376,5 +395,6 @@ export const ftpBackend: RemoteBackend = {
   remoteSize,
   downloadFile,
   uploadFile,
+  chmod,
   // no remoteSha256 — checksum capability is false
 };

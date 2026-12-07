@@ -27,6 +27,8 @@ export interface RemoteChild {
   isDirectory: boolean;
   isSymlink: boolean;
   sizeBytes: number;
+  /** POSIX permission bits when the server reports them (used by chmod). */
+  mode?: number | null;
 }
 
 /** A running transfer that can be paused/resumed/canceled mid-file. */
@@ -52,6 +54,8 @@ export interface BackendCapabilities {
    *  FTP (basic-ftp) has no mid-transfer pause, so pause is disabled in the UI
    *  and no-ops in the manager for these transfers. */
   pausable: boolean;
+  /** Supports changing POSIX permissions (chmod). Absent = unsupported. */
+  chmod?: boolean;
 }
 
 /**
@@ -97,6 +101,9 @@ export interface RemoteBackend {
     onBytes: (transferred: number) => void,
     startOffset?: number
   ): TransferControl;
+  /** Change POSIX permission bits of one entry. Only backends with
+   *  capabilities.chmod implement it. */
+  chmod?(sessionId: string, path: string, mode: number): Promise<void>;
   /** Best-effort remote SHA-256 (hex), or null if unavailable. Optional: a
    *  backend without server-side hashing omits it (capabilities.checksum=false). */
   remoteSha256?(sessionId: string, path: string): Promise<string | null>;

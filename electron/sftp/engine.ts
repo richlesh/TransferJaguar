@@ -539,6 +539,14 @@ export function rename(sessionId: string, fromPath: string, toName: string): Pro
   });
 }
 
+/** Set POSIX permission bits on a remote entry (SFTP setstat). */
+export function chmod(sessionId: string, path: string, mode: number): Promise<void> {
+  const s = sessionOrThrow(sessionId);
+  return new Promise((resolve, reject) => {
+    s.sftp.chmod(path, mode & 0o7777, (err) => (err ? reject(new Error(err.message)) : resolve()));
+  });
+}
+
 /** Create a remote directory under `parentPath`. */
 export function mkdir(sessionId: string, parentPath: string, name: string): Promise<void> {
   const s = sessionOrThrow(sessionId);
@@ -639,6 +647,7 @@ export function readdirDetailed(sessionId: string, path: string): Promise<Remote
           isDirectory: e.attrs.isDirectory(),
           isSymlink: e.attrs.isSymbolicLink(),
           sizeBytes: typeof e.attrs.size === "number" ? e.attrs.size : 0,
+          mode: typeof e.attrs.mode === "number" ? e.attrs.mode & 0o7777 : null,
         }))
       );
     });
@@ -902,6 +911,7 @@ export const sftpBackend: RemoteBackend = {
     checksum: true,
     hostKeyTofu: true,
     pausable: true,
+    chmod: true,
   },
   connect,
   disconnect,
@@ -915,6 +925,7 @@ export const sftpBackend: RemoteBackend = {
   downloadFile,
   uploadFile,
   remoteSha256,
+  chmod,
   isRsyncActive,
   disableRsyncForSession,
   downloadFileStream,

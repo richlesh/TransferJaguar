@@ -199,6 +199,7 @@ export function App() {
       rename: (from, toName) => window.transferJaguar.localRename(from, toName),
       mkdir: (parent, name) => window.transferJaguar.localMkdir(parent, name),
       delete: (p) => window.transferJaguar.localDelete(p),
+      chmod: (req) => window.transferJaguar.chmod({ ...req, side: "local" }),
       sep: localSep,
     }),
     [localSep]
@@ -213,8 +214,25 @@ export function App() {
       rename: (from, toName) => window.transferJaguar.remoteRename(sid, from, toName),
       mkdir: (parent, name) => window.transferJaguar.remoteMkdir(sid, parent, name),
       delete: (p) => window.transferJaguar.remoteDelete(sid, p),
+      chmod: (req) => window.transferJaguar.chmod({ ...req, side: "remote", sessionId: sid }),
       sep: "/",
     };
+  }, [session]);
+
+  // Permissions are POSIX-only: unavailable for a Windows local pane, and for
+  // remote protocols that have no chmod (WebDAV and the cloud drives).
+  const localPermissions = useMemo(
+    () =>
+      localSep === "\\"
+        ? { supported: false, reason: "Permissions aren't supported on Windows" }
+        : { supported: true, reason: "" },
+    [localSep]
+  );
+  const remotePermissions = useMemo(() => {
+    const proto = session?.site.protocol ?? "sftp";
+    return proto === "sftp" || proto === "ftp"
+      ? { supported: true, reason: "" }
+      : { supported: false, reason: "Permissions aren't supported for this protocol" };
   }, [session]);
 
   const onPanePath = useCallback((s: "local" | "remote", p: string) => {
@@ -341,7 +359,7 @@ export function App() {
         <div className="sidebar-head">
           <strong>Sites</strong>
           <span style={{ flex: 1 }} />
-          <button className="icon-btn" title="New site" aria-label="New site" onClick={() => setEditing({ site: null })}>
+          <button className="icon-btn" data-tip="New site" data-tip-end aria-label="New site" onClick={() => setEditing({ site: null })}>
             <PlusIcon />
           </button>
         </div>
@@ -368,19 +386,19 @@ export function App() {
                 <div className="site-actions">
                   <button
                     className="icon-btn"
-                    title="Connect"
+                    data-tip={`Connect to ${s.name}`}
                     aria-label={`Connect to ${s.name}`}
                     disabled={connectingId === s.id}
                     onClick={() => void connect(s)}
                   >
                     <ConnectIcon />
                   </button>
-                  <button className="icon-btn" title="Edit" aria-label={`Edit ${s.name}`} onClick={() => setEditing({ site: s })}>
+                  <button className="icon-btn" data-tip="Edit site" aria-label={`Edit ${s.name}`} onClick={() => setEditing({ site: s })}>
                     <RenameIcon />
                   </button>
                   <button
                     className="icon-btn danger-text"
-                    title="Delete site"
+                    data-tip="Delete site"
                     aria-label={`Delete ${s.name}`}
                     onClick={() => setSiteToDelete(s)}
                   >
@@ -414,7 +432,7 @@ export function App() {
               <button className="secondary" onClick={() => void disconnect()}>Disconnect</button>
             </>
           )}
-          <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => setShowSettings(true)}>
+          <button className="icon-btn" data-tip="Settings" data-tip-end aria-label="Settings" onClick={() => setShowSettings(true)}>
             <SettingsIcon />
           </button>
         </div>
@@ -425,11 +443,11 @@ export function App() {
               <FilePane
                 title="Local"
                 side="local"
+                permissions={localPermissions}
                 ops={localOps}
                 initialPath={localHome}
                 onError={setToast}
                 transferEnabled={!!session}
-                transferLabel="Upload →"
                 onTransfer={(fromSide, fromDir, entries) => void enqueueTransfer(fromSide, fromDir, entries)}
                 onPathChange={onPanePath}
                 reloadKey={localReload}
@@ -449,11 +467,11 @@ export function App() {
                 key={session.sessionId}
                 title={`Remote — ${session.site.name}`}
                 side="remote"
+                permissions={remotePermissions}
                 ops={remoteOps}
                 initialPath={session.cwd}
                 onError={setToast}
                 transferEnabled={true}
-                transferLabel="← Download"
                 onTransfer={(fromSide, fromDir, entries) => void enqueueTransfer(fromSide, fromDir, entries)}
                 onPathChange={onPanePath}
                 reloadKey={remoteReload}

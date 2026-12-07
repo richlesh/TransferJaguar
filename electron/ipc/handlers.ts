@@ -4,14 +4,15 @@
 
 import { ipcMain, shell, dialog, BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
+import { join as nodeJoin } from "node:path";
 import { IPC } from "../../src/shared/ipc.js";
 import type { AppSettings, TestConnectionResult, OAuthConnectResult } from "../../src/shared/ipc.js";
-import type { SiteInput, HostKeyPrompt, TransferRequest, Site } from "../../src/shared/types.js";
+import type { SiteInput, HostKeyPrompt, TransferRequest, Site, ChmodRequest, ChmodResult } from "../../src/shared/types.js";
 import { loadSettings, saveSettings } from "../settings.js";
 import { listSites, saveSite, deleteSite, getSite } from "../sites.js";
 import { setSecret, deleteSecret, jumpAccount, getSecret } from "../secrets.js";
 import { trustHostKey } from "../knownHosts.js";
-import { connect, disconnect, list, rename as remoteRename, mkdir as remoteMkdir, remove as remoteRemove } from "../backend/registry.js";
+import { connect, disconnect, list, rename as remoteRename, mkdir as remoteMkdir, remove as remoteRemove, chmod as remoteChmod, readdirDetailed as remoteReaddir, capabilitiesFor } from "../backend/registry.js";
 import { DROPBOX_PROVIDER, ONEDRIVE_PROVIDER, GOOGLE_PROVIDER, isProviderConfigured, notConfiguredMessage } from "../oauth/provider.js";
 import type { OAuthProvider } from "../oauth/provider.js";
 import { runConsentFlow } from "../oauth/flow.js";
@@ -20,6 +21,7 @@ import { accountLabel as dropboxAccountLabel } from "../dropbox/engine.js";
 import { accountLabel as onedriveAccountLabel } from "../onedrive/engine.js";
 import { accountLabel as gdriveAccountLabel } from "../gdrive/engine.js";
 import * as localFs from "../local/fs.js";
+import { applyPermissions, validateChmodRequest, type PermAdapter } from "../permissions.js";
 import * as transferManager from "../transfer/manager.js";
 import { recordTransferRequest } from "../dialogs.js";
 
@@ -275,6 +277,55 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.localRename, (_e, fromPath: string, toName: string) => localFs.rename(fromPath, toName));
   ipcMain.handle(IPC.localMkdir, (_e, parentPath: string, name: string) => localFs.mkdir(parentPath, name));
   ipcMain.handle(IPC.localDelete, (_e, path: string) => localFs.remove(path));
+
+  // Permissions (chmod): local (macOS/Linux) or remote (SFTP/FTP), optionally recursive.
+  const canceledChmodJobs = new Set<string>();
+  ipcMain.handle(IPC.chmodCancel, (_e, jobId: string) => {
+    if (typeof jobId === "string") canceledChmodJobs.add(jobId);
+  });
+  ipcMain.handle(IPC.chmod, async (e, req: ChmodRequest): Promise<ChmodResult> => {
+    const bad = validateChmodRequest(req);
+    if (bad) throw new Error(bad);
+
+    let adapter: PermAdapter;
+    if (req.side === "local") {
+      if (process.platform === "win32") throw new Error("Changing permissions isn't supported on Windows.");
+      adapter = {
+        readdir: (p) => localFs.readdirWithMode(p),
+        chmod: (p, m) => localFs.chmod(p, m),
+        join: (d, n) => nodeJoin(d, n),
+      };
+    } else {
+      const sid = req.sessionId;
+      if (!sid) throw new Error("Not connected.");
+      if (!capabilitiesFor(sid)?.chmod) throw new Error("This connection doesn't support changing permissions.");
+      adapter = {
+        readdir: async (p) =>
+          (await remoteReaddir(sid, p)).map((c) => ({
+            name: c.name,
+            isDirectory: c.isDirectory,
+            isSymlink: c.isSymlink,
+            mode: c.mode ?? null,
+          })),
+        chmod: (p, m) => remoteChmod(sid, p, m),
+        join: (d, n) => d.replace(/\/+$/, "") + "/" + n,
+      };
+    }
+
+    // Throttle progress pushes so a huge tree doesn't flood the renderer.
+    let lastSent = 0;
+    const onProgress = (done: number) => {
+      const now = Date.now();
+      if (now - lastSent < 100) return;
+      lastSent = now;
+      if (!e.sender.isDestroyed()) e.sender.send(IPC.chmodProgress, { jobId: req.jobId, done });
+    };
+    try {
+      return await applyPermissions(adapter, req, () => canceledChmodJobs.has(req.jobId), onProgress);
+    } finally {
+      canceledChmodJobs.delete(req.jobId);
+    }
+  });
 
   // Transfers
   ipcMain.handle(IPC.transferEnqueue, (_e, req: TransferRequest) => transferManager.enqueue(req));

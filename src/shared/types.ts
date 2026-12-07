@@ -117,6 +117,48 @@ export interface FsListing {
 /** Which filesystem a pane/op targets. */
 export type Side = "local" | "remote";
 
+/** One top-level item whose permissions are being changed. */
+export interface ChmodItem {
+  path: string;
+  isDirectory: boolean;
+  /** Current POSIX mode bits as last listed (null when unknown). */
+  mode: number | null;
+}
+
+/** Which entries a recursive permission change touches. */
+export type ChmodApplyTo = "all" | "files" | "dirs";
+
+/** A permission change over one or more items. Bits are expressed as masks so a
+ *  multi-selection with differing modes only changes the bits the user decided:
+ *  new mode = (current & ~clearBits) | setBits. Bits in neither are untouched. */
+export interface ChmodRequest {
+  jobId: string;
+  side: Side;
+  /** Remote session (required when side === "remote"). */
+  sessionId?: string;
+  items: ChmodItem[];
+  setBits: number;
+  clearBits: number;
+  recursive: boolean;
+  applyTo: ChmodApplyTo;
+}
+
+export interface ChmodResult {
+  /** Entries whose mode was changed. */
+  changed: number;
+  /** Entries that could not be changed. */
+  failed: number;
+  canceled: boolean;
+  firstError?: string;
+}
+
+/** Progress pushed while a permission change runs. */
+export interface ChmodProgress {
+  jobId: string;
+  /** Entries processed so far. */
+  done: number;
+}
+
 // Back-compat aliases (remote pane originally used these names).
 export type RemoteEntry = FsEntry;
 export type RemoteListing = FsListing;

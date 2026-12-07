@@ -73,3 +73,27 @@ export async function mkdir(parentPath: string, name: string): Promise<void> {
   const dir = join(resolve(parentPath), name);
   await fs.mkdir(dir, { recursive: false });
 }
+
+/** Set POSIX permission bits on a local entry (macOS/Linux only). */
+export async function chmod(path: string, mode: number): Promise<void> {
+  await fs.chmod(resolve(path), mode & 0o7777);
+}
+
+/** Directory children with kind + mode (lstat; symlinks are not followed). */
+export async function readdirWithMode(
+  path: string
+): Promise<Array<{ name: string; isDirectory: boolean; isSymlink: boolean; mode: number | null }>> {
+  const dirents = await fs.readdir(resolve(path), { withFileTypes: true });
+  const out: Array<{ name: string; isDirectory: boolean; isSymlink: boolean; mode: number | null }> = [];
+  for (const d of dirents) {
+    let mode: number | null = null;
+    try {
+      const st = await fs.lstat(join(resolve(path), d.name));
+      mode = typeof st.mode === "number" ? st.mode & 0o7777 : null;
+    } catch {
+      /* unreadable entry: leave mode unknown */
+    }
+    out.push({ name: d.name, isDirectory: d.isDirectory(), isSymlink: d.isSymbolicLink(), mode });
+  }
+  return out;
+}

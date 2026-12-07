@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type KeyboardEvent } from "react";
-import type { FsEntry, FsListing } from "../shared/types";
+import type { FsEntry, FsListing, ChmodItem, ChmodRequest, ChmodResult } from "../shared/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PromptDialog } from "./PromptDialog";
-import { UpArrowIcon, DoubleUpArrowIcon, ReloadIcon, NewFolderIcon, RenameIcon, TrashIcon, FolderEntryIcon, FileEntryIcon, SymlinkEntryIcon, TreeIcon, FilterIcon } from "./Icons";
+import { PermissionsDialog } from "./PermissionsDialog";
+import { UpArrowIcon, DoubleUpArrowIcon, ReloadIcon, NewFolderIcon, RenameIcon, TrashIcon, FolderEntryIcon, FileEntryIcon, SymlinkEntryIcon, TreeIcon, FilterIcon, UploadIcon, DownloadIcon, PermissionsIcon } from "./Icons";
 import { DirTree } from "./DirTree";
 
 /** Filesystem operations for one side (local or remote), injected by the app so
@@ -12,6 +13,8 @@ export interface PaneOps {
   rename(fromPath: string, toName: string): Promise<void>;
   mkdir(parentPath: string, name: string): Promise<void>;
   delete(path: string): Promise<void>;
+  /** Change permissions (chmod) of items on this side. */
+  chmod(req: Omit<ChmodRequest, "side" | "sessionId">): Promise<ChmodResult>;
   /** Path separator for this side ("/" remote; provided for local). */
   sep: string;
 }
@@ -23,10 +26,11 @@ interface Props {
   onError: (msg: string) => void;
   /** Which side this pane represents. */
   side: "local" | "remote";
+  /** Whether this side can change permissions; `reason` is shown as the tooltip
+   *  when it can't (e.g. Windows, WebDAV, cloud drives). */
+  permissions: { supported: boolean; reason: string };
   /** The other side is available as a transfer target (a session is connected). */
   transferEnabled: boolean;
-  /** Label for the transfer button (e.g. "Upload →" on local, "↓ Download" on remote). */
-  transferLabel: string;
   /** Enqueue a transfer of these entries from THIS pane's path to the other side. */
   onTransfer: (fromSide: "local" | "remote", fromDir: string, entries: FsEntry[]) => void;
   /** Notify the app of this pane's current directory (so the app knows the
@@ -58,10 +62,11 @@ function fmtSize(bytes: number, kind: FsEntry["kind"]): string {
   return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
 }
 
+/** Octal permissions (e.g. 644); four digits only when setuid/setgid/sticky is set. */
 function fmtMode(mode: number | null): string {
   if (mode == null) return "";
-  const rwx = (n: number) => `${n & 4 ? "r" : "-"}${n & 2 ? "w" : "-"}${n & 1 ? "x" : "-"}`;
-  return rwx((mode >> 6) & 7) + rwx((mode >> 3) & 7) + rwx(mode & 7);
+  const bits = mode & 0o7777;
+  return bits.toString(8).padStart(bits > 0o777 ? 4 : 3, "0");
 }
 
 function fmtDate(ms: number): string {
@@ -117,7 +122,7 @@ function isWithin(base: string, target: string, sep: string): boolean {
 
 /** A directory view (local or remote) with navigate, refresh, new folder,
  *  rename, and delete (with confirmation). */
-export function FilePane({ title, ops, initialPath, onError, side, transferEnabled, transferLabel, onTransfer, onPathChange, reloadKey, showHidden, directorySort, onGoUpBoth, goUpSignal }: Props) {
+export function FilePane({ title, ops, initialPath, onError, side, permissions, transferEnabled, onTransfer, onPathChange, reloadKey, showHidden, directorySort, onGoUpBoth, goUpSignal }: Props) {
   const [path, setPath] = useState(initialPath);
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -125,6 +130,7 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
   const [lastClicked, setLastClicked] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<FsEntry | null>(null);
   const [deleting, setDeleting] = useState<FsEntry[] | null>(null);
+  const [permTargets, setPermTargets] = useState<FsEntry[] | null>(null);
   const [newFolder, setNewFolder] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   // Width (px) of the resizable Name column.
@@ -344,6 +350,14 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
   const selectedEntries = sortedEntries.filter((e) => selected.has(e.name));
   const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
   const hasSelection = selected.size > 0;
+  // Permissions: POSIX only. A remote path that starts with a drive letter
+  // ("/C:/Users", "C:\\") means a Windows server, where chmod is meaningless.
+  const windowsRemote = side === "remote" && /^\/?[A-Za-z]:([\\/]|$)/.test(path);
+  const permSupported = permissions.supported && !windowsRemote;
+  const permTip = windowsRemote ? "Permissions aren't supported on Windows servers" : permissions.reason;
+  // Symlinks are skipped (chmod would change their targets).
+  const permEntries = selectedEntries.filter((e) => e.kind !== "symlink");
+  const canEditPerms = permSupported && permEntries.length > 0;
 
   /** Row click with modifier support: plain = single-select; Cmd/Ctrl = toggle;
    *  Shift = range from the last clicked row (in the current sorted order). */
@@ -495,7 +509,7 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
         <span className="pane-title">{title}</span>
         <button
           className={"icon-btn" + (treeVisible ? " active" : "")}
-          title="Toggle directory tree"
+          data-tip="Toggle directory tree"
           aria-label="Toggle directory tree"
           aria-pressed={treeVisible}
           onClick={() => {
@@ -509,45 +523,56 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
         </button>
         <button
           className={"icon-btn" + (filterOn ? " active" : "")}
-          title={filterOn ? `Filter on: ${filterPattern} (click to turn off)` : "Filter files"}
+          data-tip={filterOn ? `Filter on: ${filterPattern} (click to turn off)` : "Filter files"}
           aria-label="Filter files"
           aria-pressed={filterOn}
           onClick={() => (filterOn ? setFilterOn(false) : setFilterDialog(true))}
         >
           <FilterIcon />
         </button>
-        <button className="icon-btn" title="Parent folder" aria-label="Parent folder" onClick={() => void load(joinPath(path, "..", ops.sep))}>
+        <button className="icon-btn" data-tip="Parent folder" aria-label="Parent folder" onClick={() => void load(joinPath(path, "..", ops.sep))}>
           <UpArrowIcon />
         </button>
         <button
           className="icon-btn"
-          title="Parent folder in both panes"
+          data-tip="Parent folder in both panes"
           aria-label="Parent folder in both panes"
           onClick={() => onGoUpBoth?.()}
         >
           <DoubleUpArrowIcon />
         </button>
-        <button className="icon-btn" title="Refresh" aria-label="Refresh" onClick={() => void load(path)}>
+        <button className="icon-btn" data-tip="Refresh" aria-label="Refresh" onClick={() => void load(path)}>
           <ReloadIcon />
         </button>
-        <button className="icon-btn" title="New folder" aria-label="New folder" onClick={() => setNewFolder(true)}>
+        <button className="icon-btn" data-tip="New folder" aria-label="New folder" onClick={() => setNewFolder(true)}>
           <NewFolderIcon />
         </button>
-        <button className="icon-btn" title="Rename" aria-label="Rename" disabled={!selectedEntry} onClick={() => selectedEntry && setRenaming(selectedEntry)}>
+        <button className="icon-btn" data-tip="Rename" aria-label="Rename" disabled={!selectedEntry} onClick={() => selectedEntry && setRenaming(selectedEntry)}>
           <RenameIcon />
         </button>
-        <button className="icon-btn danger-text" title="Delete" aria-label="Delete" disabled={!hasSelection} onClick={() => hasSelection && setDeleting(selectedEntries)}>
+        <button
+          className="icon-btn"
+          data-tip={permSupported ? "Permissions" : permTip}
+          aria-label="Permissions"
+          disabled={!canEditPerms}
+          onClick={() => canEditPerms && setPermTargets(permEntries)}
+        >
+          <PermissionsIcon />
+        </button>
+        <button className="icon-btn danger-text" data-tip="Delete" aria-label="Delete" disabled={!hasSelection} onClick={() => hasSelection && setDeleting(selectedEntries)}>
           <TrashIcon />
         </button>
         {transferEnabled && (
           <button
-            className="secondary transfer-btn"
-            title="Transfer the selected item(s) to the other pane"
+            className="icon-btn transfer-btn"
+            data-tip={side === "local" ? "Upload selected item(s) to remote" : "Download selected item(s) to local"}
+            data-tip-end
+            aria-label={side === "local" ? "Upload to remote" : "Download to local"}
             disabled={!hasSelection}
             onClick={() => hasSelection && onTransfer(side, path, selectedEntries)}
           >
-            {transferLabel}
-            {selected.size > 1 ? ` (${selected.size})` : ""}
+            {side === "local" ? <UploadIcon /> : <DownloadIcon />}
+            {selected.size > 1 ? <span className="transfer-count">{selected.size}</span> : null}
           </button>
         )}
       </div>
@@ -715,6 +740,21 @@ export function FilePane({ title, ops, initialPath, onError, side, transferEnabl
           confirmLabel="Create"
           onConfirm={(v) => void doMkdir(v)}
           onCancel={() => setNewFolder(false)}
+        />
+      )}
+      {permTargets && permTargets.length > 0 && (
+        <PermissionsDialog
+          label={permTargets.length === 1 ? permTargets[0].name : `${permTargets.length} items`}
+          items={permTargets.map<ChmodItem>((e) => ({
+            path: joinPath(path, e.name, ops.sep),
+            isDirectory: e.kind === "directory",
+            mode: e.mode,
+          }))}
+          run={(req) => ops.chmod(req)}
+          onClose={(refresh) => {
+            setPermTargets(null);
+            if (refresh) void load(path);
+          }}
         />
       )}
       {deleting && deleting.length > 0 && (

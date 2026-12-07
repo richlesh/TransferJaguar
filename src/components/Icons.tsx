@@ -190,3 +190,41 @@ export function SymlinkEntryIcon({ size = 16 }: IconProps) {
     </svg>
   );
 }
+
+/** Upload — an arrow pointing right into a cloud (local pane → remote pane). */
+export function UploadIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={(size * 44) / 24} height={size} viewBox="0 0 44 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      style={{ display: "block" }}>
+      <line x1="2" y1="12" x2="17" y2="12" />
+      <polyline points="12 7 17 12 12 17" />
+      <path d="M38 10h-1.26A8 8 0 1 0 29 20h9a5 5 0 0 0 0-10z" />
+    </svg>
+  );
+}
+
+/** Download — an arrow pointing left, away from a cloud (remote pane → local pane). */
+export function DownloadIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={(size * 44) / 24} height={size} viewBox="0 0 44 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      style={{ display: "block" }}>
+      <line x1="2" y1="12" x2="17" y2="12" />
+      <polyline points="7 7 2 12 7 17" />
+      <path d="M38 10h-1.26A8 8 0 1 0 29 20h9a5 5 0 0 0 0-10z" />
+    </svg>
+  );
+}
+
+/** Permissions — a padlock (change file/folder permissions). */
+export function PermissionsIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      style={{ display: "block" }}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
