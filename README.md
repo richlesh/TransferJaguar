@@ -1,6 +1,6 @@
 ![app_icon_256](resources/app_icon_256.png)
 
-# TransferJaguar v1.2.0
+# TransferJaguar v1.3.0
 
 A fast, cross-platform **SFTP file manager** built for slow, high-latency links
 (VPNs), where SMB/AFP crawl. Built with Electron, React, and TypeScript.
@@ -66,17 +66,43 @@ optional compression, so moving files over a slow link stays responsive.
   and folders. Click the button again to turn the filter off. The filter is per
   pane, lasts for the session only, and is never saved
 - **File operations on both sides** — rename, delete (recursive, with
-  confirmation), and new folder
+  confirmation), new folder, and **permissions** (see below)
+- **Permissions column** — shows each entry's mode in octal (e.g. `644`; four
+  digits only when setuid/setgid/sticky is set), blank when the server doesn't
+  report one
+- **Hover tooltips** — every toolbar icon has an immediate CSS tooltip (the
+  native `title` tooltip is unreliable in Electron), including on disabled
+  buttons, where it explains why the action is unavailable
 - **Multi-select** — Cmd/Ctrl-click to toggle, Shift-click for a range; delete
   and transfer act on the whole selection
 - **Type-to-select** — start typing in a file list to jump to the matching entry
 - **Up button** — a double-up button navigates **both** panes up one folder level
 
+### Permissions (chmod)
+The padlock button (between Rename and Delete) opens a permissions editor for
+the selected files and folders:
+- **Grid** of Owner / Group / Other × Read / Write / Execute checkboxes, an
+  **octal field** (e.g. `640`) and a symbolic preview (`rw-r-----`) that stay in
+  sync, plus optional **special bits** (setuid, setgid, sticky)
+- **Multi-select** — when the selected items differ on a bit, its checkbox shows
+  a dash (mixed) and is left unchanged unless you click it, so only the bits you
+  decide are changed
+- **Recursive** — for folders, apply to their contents, to files and folders,
+  files only, or folders only. Shows progress and can be canceled
+- Symbolic links are skipped (chmod would change their targets)
+
+Available for the **local pane on macOS/Linux**, **SFTP**, and **FTP/FTPS**
+(via `SITE CHMOD`; FTP carries only the nine rwx bits and some servers refuse
+it, which is reported per item). The button is disabled, with an explanatory
+tooltip, for the local pane on **Windows**, **remote Windows servers** (detected
+from a drive-letter path), and **WebDAV / Dropbox / OneDrive / Google Drive**.
+
 ### Transfers
 - **Streaming transfer engine** — upload and download over SFTP with manual flow
   control for reliable pause behavior, recursive directory transfers, and a
   bounded concurrency pool for many files
-- **Drag-and-drop** between panes, or explicit **Upload → / ← Download** buttons
+- **Drag-and-drop** between panes, or the arrow-and-cloud **Upload** (local
+  pane) and **Download** (remote pane) buttons
 - **Transfer queue** — a fixed bottom panel listing each transfer newest-first,
   with a progress bar, %, bytes, file counts, throughput, and ETA
 - **Pause / resume / cancel** mid-transfer; confirmation before canceling an
@@ -171,6 +197,7 @@ checksum verification.
 | Resume **uploads**    | ✅              | ❌ (restarts from 0)²      | ✅ (`APPE`, best-effort)¹  | ❌ (restarts from 0)       | ❌ (restarts from 0)       | ❌ (restarts from 0)       |
 | Pause mid-transfer    | ✅              | ✅                         | ❌ (control hidden)        | ✅ downloads / ❌ uploads  | ✅ downloads / ❌ uploads  | ✅ downloads / ❌ uploads  |
 | Checksum verify       | ✅ (`sha256sum`)| ❌                         | ❌                         | ❌                         | ❌                         | ❌                         |
+| Change permissions    | ✅              | —                          | ✅ (`SITE CHMOD`, server-dependent) | —               | —                          | —                          |
 | Host-key TOFU         | ✅              | — (TLS/PKI)                | — (TLS/PKI for FTPS)       | — (OAuth/TLS)              | — (OAuth/TLS)              | — (OAuth/TLS)              |
 | Jump host / compression | ✅            | —                          | —                          | —                          | —                          | —                          |
 
