@@ -221,6 +221,7 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isDirectory: !!it.folder,
     isSymlink: false,
     sizeBytes: typeof it.size === "number" ? it.size : 0,
+    modifiedMs: it.lastModifiedDateTime ? Date.parse(it.lastModifiedDateTime) || undefined : undefined,
   }));
 }
 

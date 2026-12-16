@@ -29,6 +29,8 @@ export interface RemoteChild {
   sizeBytes: number;
   /** POSIX permission bits when the server reports them (used by chmod). */
   mode?: number | null;
+  /** Modification time (epoch ms) when the server reports one. */
+  modifiedMs?: number;
 }
 
 /** A running transfer that can be paused/resumed/canceled mid-file. */
@@ -104,6 +106,9 @@ export interface RemoteBackend {
   /** Change POSIX permission bits of one entry. Only backends with
    *  capabilities.chmod implement it. */
   chmod?(sessionId: string, path: string, mode: number): Promise<void>;
+  /** Set a remote file's modification time (epoch ms). Optional: backends
+   *  that can't (WebDAV, cloud drives) omit it and uploads keep server time. */
+  setMtime?(sessionId: string, path: string, mtimeMs: number): Promise<void>;
   /** Best-effort remote SHA-256 (hex), or null if unavailable. Optional: a
    *  backend without server-side hashing omits it (capabilities.checksum=false). */
   remoteSha256?(sessionId: string, path: string): Promise<string | null>;

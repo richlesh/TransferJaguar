@@ -179,6 +179,7 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isDirectory: e[".tag"] === "folder",
     isSymlink: false, // Dropbox has no symlinks
     sizeBytes: typeof e.size === "number" ? e.size : 0,
+    modifiedMs: e.server_modified ? Date.parse(e.server_modified) || undefined : undefined,
   }));
 }
 

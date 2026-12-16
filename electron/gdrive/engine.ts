@@ -285,6 +285,7 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isDirectory: f.mimeType === FOLDER_MIME,
     isSymlink: false,
     sizeBytes: f.size ? Number(f.size) || 0 : 0,
+    modifiedMs: f.modifiedTime ? Date.parse(f.modifiedTime) || undefined : undefined,
   }));
 }
 

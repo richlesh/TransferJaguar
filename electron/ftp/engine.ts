@@ -261,6 +261,7 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isSymlink: info.isSymbolicLink,
     sizeBytes: typeof info.size === "number" ? info.size : 0,
     mode: modeFromInfo(info),
+    modifiedMs: info.modifiedAt ? info.modifiedAt.getTime() : undefined,
   }));
 }
 
@@ -272,6 +273,13 @@ async function chmod(sessionId: string, path: string, mode: number): Promise<voi
   if (/[\r\n\0]/.test(path)) throw new Error("Invalid path.");
   const octal = (mode & 0o777).toString(8).padStart(3, "0");
   await withClient(sessionId, (c) => c.send(`SITE CHMOD ${octal} ${path}`));
+}
+
+/** Set mtime via MFMT (RFC 3659 draft; not all servers support it). */
+async function setMtime(sessionId: string, path: string, mtimeMs: number): Promise<void> {
+  if (/[\r\n\0]/.test(path)) throw new Error("Invalid path.");
+  const stamp = new Date(mtimeMs).toISOString().replace(/\.\d+Z$/, "").replace(/[-:T]/g, "");
+  await withClient(sessionId, (c) => c.send(`MFMT ${stamp} ${path}`));
 }
 
 async function ensureRemoteDir(sessionId: string, dir: string): Promise<void> {
@@ -396,5 +404,6 @@ export const ftpBackend: RemoteBackend = {
   downloadFile,
   uploadFile,
   chmod,
+  setMtime,
   // no remoteSha256 — checksum capability is false
 };

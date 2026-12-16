@@ -547,6 +547,15 @@ export function chmod(sessionId: string, path: string, mode: number): Promise<vo
   });
 }
 
+/** Set a remote file's modification time (SFTP setstat; atime set equal). */
+export function setMtime(sessionId: string, path: string, mtimeMs: number): Promise<void> {
+  const s = sessionOrThrow(sessionId);
+  const secs = Math.floor(mtimeMs / 1000);
+  return new Promise((resolve, reject) => {
+    s.sftp.utimes(path, secs, secs, (err) => (err ? reject(new Error(err.message)) : resolve()));
+  });
+}
+
 /** Create a remote directory under `parentPath`. */
 export function mkdir(sessionId: string, parentPath: string, name: string): Promise<void> {
   const s = sessionOrThrow(sessionId);
@@ -648,6 +657,7 @@ export function readdirDetailed(sessionId: string, path: string): Promise<Remote
           isSymlink: e.attrs.isSymbolicLink(),
           sizeBytes: typeof e.attrs.size === "number" ? e.attrs.size : 0,
           mode: typeof e.attrs.mode === "number" ? e.attrs.mode & 0o7777 : null,
+          modifiedMs: typeof e.attrs.mtime === "number" ? e.attrs.mtime * 1000 : undefined,
         }))
       );
     });
@@ -926,6 +936,7 @@ export const sftpBackend: RemoteBackend = {
   uploadFile,
   remoteSha256,
   chmod,
+  setMtime,
   isRsyncActive,
   disableRsyncForSession,
   downloadFileStream,

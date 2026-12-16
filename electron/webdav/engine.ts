@@ -187,6 +187,7 @@ async function readdirDetailed(sessionId: string, path: string): Promise<RemoteC
     isDirectory: stat.type === "directory",
     isSymlink: false, // WebDAV has no symlinks
     sizeBytes: typeof stat.size === "number" ? stat.size : 0,
+    modifiedMs: stat.lastmod ? Date.parse(stat.lastmod) || undefined : undefined,
   }));
 }
 

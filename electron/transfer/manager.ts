@@ -15,6 +15,7 @@ import {
   readdirDetailed,
   remoteSize,
   remoteSha256,
+  setRemoteMtime,
   capabilitiesFor,
   isRsyncActive,
   disableRsyncForSession,
@@ -47,11 +48,37 @@ async function localSizeSafe(path: string): Promise<number> {
   }
 }
 
+/** Local file mtime in epoch ms, or undefined if unavailable. */
+async function localMtime(path: string): Promise<number | undefined> {
+  try {
+    return Math.round((await fsp.stat(path)).mtimeMs);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Best-effort: make the destination's mtime match the source's. Never fails the transfer. */
+async function applySourceMtime(t: Task, f: FileUnit): Promise<void> {
+  if (!f.mtimeMs || f.mtimeMs <= 0) return;
+  if (t.direction === "download") {
+    const when = new Date(f.mtimeMs);
+    try {
+      await fsp.utimes(f.dest, when, when);
+    } catch {
+      // ignore (e.g. read-only filesystem)
+    }
+  } else {
+    await setRemoteMtime(t.sessionId, f.dest, f.mtimeMs);
+  }
+}
+
 /** A flat file unit within a task (after directory expansion). */
 interface FileUnit {
   source: string;
   dest: string;
   sizeBytes: number;
+  /** Source modification time (epoch ms), applied to the destination on completion. */
+  mtimeMs?: number;
   done: number;
   completed: boolean;
 }
@@ -186,7 +213,7 @@ async function expandDownloadDir(sessionId: string, remoteDir: string, localDest
       await fsp.mkdir(dest, { recursive: true });
       await expandDownloadDir(sessionId, src, dest, files);
     } else {
-      files.push({ source: src, dest, sizeBytes: c.sizeBytes, done: 0, completed: false });
+      files.push({ source: src, dest, sizeBytes: c.sizeBytes, mtimeMs: c.modifiedMs, done: 0, completed: false });
     }
   }
 }
@@ -202,7 +229,7 @@ async function expandUploadDir(sessionId: string, localDir: string, remoteDestDi
       await expandUploadDir(sessionId, src, dest, files);
     } else {
       const size = await localSize(src);
-      files.push({ source: src, dest, sizeBytes: size, done: 0, completed: false });
+      files.push({ source: src, dest, sizeBytes: size, mtimeMs: await localMtime(src), done: 0, completed: false });
     }
   }
 }
@@ -222,7 +249,10 @@ async function planTask(t: Task, req: TransferRequest): Promise<void> {
         const parent = req.sourcePath.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";
         const kids = await readdirDetailed(req.sessionId, parent);
         const me = kids.find((k) => k.name === basename(req.sourcePath));
-        if (me) files[0].sizeBytes = me.sizeBytes;
+        if (me) {
+          files[0].sizeBytes = me.sizeBytes;
+          files[0].mtimeMs = me.modifiedMs;
+        }
       } catch {
         // leave size 0; progress still tracks bytes moved
       }
@@ -237,6 +267,7 @@ async function planTask(t: Task, req: TransferRequest): Promise<void> {
         source: req.sourcePath,
         dest: req.destDir.replace(/\/+$/, "") + "/" + req.name,
         sizeBytes: size,
+        mtimeMs: await localMtime(req.sourcePath),
         done: 0,
         completed: false,
       });
@@ -343,6 +374,7 @@ async function runFile(t: Task, f: FileUnit): Promise<"completed" | "canceled"> 
           }
         }
       }
+      await applySourceMtime(t, f);
       f.completed = true;
       publish(t);
     }

@@ -127,6 +127,17 @@ export function chmod(sessionId: string, path: string, mode: number): Promise<vo
   if (!backend.chmod) return Promise.reject(new Error("This connection doesn't support changing permissions."));
   return backend.chmod(sessionId, path, mode);
 }
+/** Best-effort: set a remote file's mtime. Resolves false when unsupported or failed. */
+export async function setRemoteMtime(sessionId: string, path: string, mtimeMs: number): Promise<boolean> {
+  const backend = backendFor(sessionId);
+  if (!backend.setMtime) return false;
+  try {
+    await backend.setMtime(sessionId, path, mtimeMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** Best-effort remote SHA-256, or null when the backend can't compute one. */
 export function remoteSha256(sessionId: string, path: string): Promise<string | null> {
   const backend = backendFor(sessionId);
