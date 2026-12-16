@@ -6,6 +6,9 @@
   --border: #e2e5ea;
   --accent: #0a84ff;
   --danger: #e5484d;
+  --diff-size: #d93025;
+  --diff-time: #d97706;
+  --diff-only: #1e8e3e;
   --row-hover: rgba(10, 132, 255, 0.06);
   --row-selected: rgba(10, 132, 255, 0.14);
 }
@@ -20,6 +23,9 @@ body.dark {
   --border: #333844;
   --accent: #4da3ff;
   --danger: #ff6b6f;
+  --diff-size: #ff6b6f;
+  --diff-time: #ffa94d;
+  --diff-only: #4cd964;
   --row-hover: rgba(77, 163, 255, 0.12);
   --row-selected: rgba(77, 163, 255, 0.22);
   color-scheme: dark;
@@ -270,6 +276,9 @@ button.secondary.tiny { padding: 2px 8px; font-size: 12px; }
 /* With table-layout:fixed, truncate long cell text with an ellipsis. */
 .file-table td { overflow: hidden; text-overflow: ellipsis; }
 .file-table .entry-cell { overflow: hidden; }
+.file-table .entry-name.diff-size { color: var(--diff-size); }
+.file-table .entry-name.diff-time { color: var(--diff-time); }
+.file-table .entry-name.diff-only { color: var(--diff-only); }
 .file-table .entry-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-table .num { text-align: right; }
 .file-table tr.row-dir td:first-child { font-weight: 600; }

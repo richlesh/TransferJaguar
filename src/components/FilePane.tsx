@@ -36,6 +36,11 @@ interface Props {
   /** Notify the app of this pane's current directory (so the app knows the
    *  opposite pane's destination when a drop/transfer happens). */
   onPathChange?: (side: "local" | "remote", path: string) => void;
+  /** Report this pane's full (unfiltered) listing so the other pane can compare. */
+  onEntriesChange?: (side: "local" | "remote", entries: FsEntry[]) => void;
+  /** The other pane's listing; entries are colored by how they differ from it.
+   *  Null when there is nothing to compare against (not connected / not loaded). */
+  compareWith?: FsEntry[] | null;
   /** Bump to force a re-list of the current directory (e.g. after a transfer). */
   reloadKey?: number;
   /** Show dotfiles (names starting with "."). When false they're hidden. */
@@ -71,6 +76,23 @@ function fmtMode(mode: number | null): string {
 
 function fmtDate(ms: number): string {
   return ms ? new Date(ms).toLocaleString() : "";
+}
+
+type DiffState = "same" | "size" | "time" | "only";
+
+/** Modified times differ by more than this (ms) are treated as different. Covers
+ *  second-resolution servers (SFTP/FTP) and 2-second filesystems (FAT). */
+const MTIME_TOLERANCE_MS = 2000;
+
+/** How `e` differs from the same-named entry in the other pane. Size is only
+ *  compared for files; an unknown time (0) on either side counts as equal. */
+function diffState(e: FsEntry, other: FsEntry | undefined): DiffState {
+  if (!other) return "only";
+  const eDir = e.kind === "directory";
+  if (eDir !== (other.kind === "directory")) return "size"; // file vs. folder
+  if (!eDir && e.sizeBytes !== other.sizeBytes) return "size";
+  if (e.modifiedMs && other.modifiedMs && Math.abs(e.modifiedMs - other.modifiedMs) > MTIME_TOLERANCE_MS) return "time";
+  return "same";
 }
 
 /** The line-drawing icon for a directory entry, colored by kind. */
@@ -122,7 +144,7 @@ function isWithin(base: string, target: string, sep: string): boolean {
 
 /** A directory view (local or remote) with navigate, refresh, new folder,
  *  rename, and delete (with confirmation). */
-export function FilePane({ title, ops, initialPath, onError, side, permissions, transferEnabled, onTransfer, onPathChange, reloadKey, showHidden, directorySort, onGoUpBoth, goUpSignal }: Props) {
+export function FilePane({ title, ops, initialPath, onError, side, permissions, transferEnabled, onTransfer, onPathChange, onEntriesChange, compareWith, reloadKey, showHidden, directorySort, onGoUpBoth, goUpSignal }: Props) {
   const [path, setPath] = useState(initialPath);
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -194,6 +216,16 @@ export function FilePane({ title, ops, initialPath, onError, side, permissions, 
     };
     return [...visible].sort(cmp);
   }, [entries, sortKey, sortDir, showHidden, directorySort, filterOn, filterPattern]);
+
+  const otherByName = useMemo(
+    () => (compareWith ? new Map(compareWith.map((x) => [x.name, x])) : null),
+    [compareWith]
+  );
+
+  // Publish the raw listing for the other pane's comparison.
+  useEffect(() => {
+    onEntriesChange?.(side, entries);
+  }, [entries, side, onEntriesChange]);
 
   const sortMark = (key: "name" | "size" | "modified") =>
     key === sortKey ? (sortDir === "asc" ? " ▲" : " ▼") : "";
@@ -696,7 +728,7 @@ export function FilePane({ title, ops, initialPath, onError, side, permissions, 
                   <td>
                     <span className="entry-cell">
                       <EntryIcon kind={e.kind} />
-                      <span className="entry-name" title={e.name}>{e.name}</span>
+                      <span className={"entry-name" + (otherByName ? " diff-" + diffState(e, otherByName.get(e.name)) : "")} title={e.name}>{e.name}</span>
                     </span>
                   </td>
                   <td className="num">{fmtSize(e.sizeBytes, e.kind)}</td>

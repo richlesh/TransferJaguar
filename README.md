@@ -1,6 +1,6 @@
 ![app_icon_256](resources/app_icon_256.png)
 
-# TransferJaguar v1.3.1
+# TransferJaguar v1.3.2
 
 A fast, cross-platform **SFTP file manager** built for slow, high-latency links
 (VPNs), where SMB/AFP crawl. Built with Electron, React, and TypeScript.
@@ -65,6 +65,14 @@ optional compression, so moving files over a slow link stays responsive.
   (e.g. `*.txt, *.src`). Matching is case-insensitive and applies to both files
   and folders. Click the button again to turn the filter off. The filter is per
   pane, lasts for the session only, and is never saved
+- **Difference coloring** — while connected, names in each pane are colored by
+  how they compare with the same-named entry in the other pane's current
+  folder: normal text when size and modified time match (folders: time only),
+  **red** when the size differs, **orange** when only the modified time differs
+  (times within 2 seconds count as equal), and **green** when the entry exists
+  in only one pane. A file and a folder with the same name show red, and an
+  unknown time is treated as equal. WebDAV and the cloud drives keep the
+  server's upload time, so uploaded files there show orange
 - **File operations on both sides** — rename, delete (recursive, with
   confirmation), new folder, and **permissions** (see below)
 - **Permissions column** — shows each entry's mode in octal (e.g. `644`; four

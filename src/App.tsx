@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Site, HostKeyPrompt, PasswordPrompt } from "./shared/types";
+import type { Site, HostKeyPrompt, PasswordPrompt, FsEntry } from "./shared/types";
 import type { AppSettings } from "./shared/ipc";
 import { SiteEditorDialog } from "./components/SiteEditorDialog";
 import { HostKeyDialog } from "./components/HostKeyDialog";
@@ -31,6 +31,11 @@ export function App() {
   const [siteToDelete, setSiteToDelete] = useState<Site | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState<import("./shared/types").TransferTask | null>(null);
   const [tasks, setTasks] = useState<Map<string, import("./shared/types").TransferTask>>(new Map());
+  // Latest listing of each pane, used to color entries by local/remote differences.
+  const [paneEntries, setPaneEntries] = useState<{ local: FsEntry[] | null; remote: FsEntry[] | null }>({ local: null, remote: null });
+  const onEntriesChange = useCallback((s: "local" | "remote", entries: FsEntry[]) => {
+    setPaneEntries((prev) => ({ ...prev, [s]: entries }));
+  }, []);
   const [paths, setPaths] = useState<{ local: string; remote: string }>({ local: "", remote: "" });
   // Bumped when a pane's double-up button is clicked; both panes watch this and
   // navigate to their parent folder together.
@@ -450,6 +455,8 @@ export function App() {
                 transferEnabled={!!session}
                 onTransfer={(fromSide, fromDir, entries) => void enqueueTransfer(fromSide, fromDir, entries)}
                 onPathChange={onPanePath}
+                onEntriesChange={onEntriesChange}
+                compareWith={session ? paneEntries.remote : null}
                 reloadKey={localReload}
                 showHidden={!!settings?.showHiddenFiles}
                 directorySort={settings?.directorySort ?? "top"}
@@ -474,6 +481,8 @@ export function App() {
                 transferEnabled={true}
                 onTransfer={(fromSide, fromDir, entries) => void enqueueTransfer(fromSide, fromDir, entries)}
                 onPathChange={onPanePath}
+                onEntriesChange={onEntriesChange}
+                compareWith={paneEntries.local}
                 reloadKey={remoteReload}
                 showHidden={!!settings?.showHiddenFiles}
                 directorySort={settings?.directorySort ?? "top"}
