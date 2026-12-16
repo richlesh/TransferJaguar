@@ -1,6 +1,6 @@
 ![app_icon_256](resources/app_icon_256.png)
 
-# TransferJaguar v1.3.0
+# TransferJaguar v1.3.1
 
 A fast, cross-platform **SFTP file manager** built for slow, high-latency links
 (VPNs), where SMB/AFP crawl. Built with Electron, React, and TypeScript.
@@ -113,6 +113,11 @@ from a drive-letter path), and **WebDAV / Dropbox / OneDrive / Google Drive**.
   overwrite, or skip (Settings default). An interactive dialog can ask when
   items already exist; your choice applies to the whole batch ("Skip" transfers
   the non-duplicates and leaves the existing items untouched)
+- **Modified times preserved** — after each file finishes, its last-modified
+  time is set to the source's. Downloads do this for every protocol. Uploads do
+  it for **SFTP** and **FTP/FTPS** (via `MFMT`, server-dependent). WebDAV and the
+  cloud drives keep the server's own upload time. A failure to set the time is
+  ignored and never fails the transfer
 - **Optional checksum verify** — verify each file with SHA-256 after transfer
   (uses the server's `sha256sum`; off by default)
 
