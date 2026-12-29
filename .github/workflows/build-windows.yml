@@ -94,9 +94,10 @@ jobs:
           $cache = Join-Path $env:LOCALAPPDATA "electron-builder\Cache\nsis"
           if (Test-Path $cache) { Remove-Item -Recurse -Force $cache }
 
-      - name: Build Windows ${{ matrix.arch }} installer
-        run: ./node_modules/.bin/electron-builder --win --${{ matrix.arch }} --publish never
-
+      # Azure login must precede the build: electron-builder signs the app exe,
+      # the uninstaller, and the installer itself during packaging (azureSignOptions).
+      # Signing only the finished installer left the embedded TransferJaguar.exe
+      # unsigned, and Windows ARM64 removed it on install.
       - name: Azure login
         uses: azure/login@v2
         with:
@@ -104,17 +105,30 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign installer with Azure Artifact Signing
-        uses: azure/artifact-signing-action@v1
-        with:
-          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\dist
-          files-folder-filter: exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
+      - name: Build and sign Windows ${{ matrix.arch }} installer
+        shell: pwsh
+        env:
+          # electron-builder >= 26.1x packs the app with a modern 7-Zip, which
+          # auto-applies its ARM64 branch filter to arm64 .exe/.dll files. The
+          # installer's nsis7z.dll (nsis-resources 3.4.1) predates that filter,
+          # fails to extract, and the installer silently installs only the
+          # uninstaller. Forcing BCJ2 (what older builds produced) avoids it.
+          ELECTRON_BUILDER_7Z_FILTER: BCJ2
+        run: |
+          ./node_modules/.bin/electron-builder --win --${{ matrix.arch }} --publish never `
+            "-c.win.azureSignOptions.publisherName=${{ secrets.AZURE_SIGNING_PUBLISHER_NAME }}" `
+            "-c.win.azureSignOptions.endpoint=${{ secrets.AZURE_SIGNING_ENDPOINT }}" `
+            "-c.win.azureSignOptions.codeSigningAccountName=${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}" `
+            "-c.win.azureSignOptions.certificateProfileName=${{ secrets.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify embedded app exe is signed
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter TransferJaguar.exe | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $exe.FullName
+          Write-Host "$($exe.FullName): $($sig.Status)"
+          if ($sig.Status -ne 'Valid') { exit 1 }
 
       - name: Upload installer to release
         uses: softprops/action-gh-release@v3
